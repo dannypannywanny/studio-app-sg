@@ -11,8 +11,7 @@ import type {
   LedgerType,
   LessonStatus,
   StudentStatus,
-  StudentSummary,
-} from '@lessonkaki/shared';
+  StudentSummary, PackageSale } from '@lessonkaki/shared';
 
 export type Ts = Timestamp;
 
@@ -52,6 +51,9 @@ export interface Package {
   /** 'trial' packages are the only ones a trial lesson takes a credit from. */
   kind?: 'paid' | 'trial' | 'single';
   active: boolean;
+  /** On the learn site's front page while it's sold online. */
+  featured?: boolean;
+  sale?: PackageSale | null;
 }
 
 /** schools/{id}/discountCodes/{CODE}; the doc id is the upper-cased code. Written by saveDiscountCode only. */

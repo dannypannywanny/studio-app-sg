@@ -4,10 +4,10 @@ import { ArrowRight, CheckCircle } from '@phosphor-icons/react';
 import { collection, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { formatMoney } from '@lessonkaki/shared';
+import { formatMoney, percentOff, saleEnded, type PackageSale } from '@lessonkaki/shared';
 import { call, db, errorMessage } from '../firebase';
 import { dayLabel } from '../format';
-import { useDoc, useEnrolments, useQuery } from '../hooks';
+import { useDoc, useEnrolments, useQuery, useSchool } from '../hooks';
 import type { AvailabilityResult, Profile } from '../types';
 
 const startCheckout = call<{ schoolId: string; packageId: string; code?: string | null }, { checkoutId: string; url: string }>('startCheckout');
@@ -24,6 +24,8 @@ interface Pkg {
   sessions: number;
   priceCents: number;
   validityDays: number | null;
+  featured?: boolean;
+  sale?: PackageSale | null;
 }
 
 interface Checkout {
@@ -106,6 +108,7 @@ export function PackageStep({
   const [params] = useSearchParams();
   const checkoutId = params.get('checkout');
   const lots = useEnrolments();
+  const { timeZone } = useSchool();
   const packages = useQuery<Pkg>(`pkgs:${schoolId}`, () =>
     query(collection(db, 'schools', schoolId, 'packages'), where('sellsOnline', '==', true), where('active', '==', true)),
   );
@@ -116,7 +119,9 @@ export function PackageStep({
   const [codeError, setCodeError] = useState<string | null>(null);
   /** The applied code's price for each package it works on. */
   const [quotes, setQuotes] = useState<Record<string, Quote> | null>(null);
-  const forSale = packages.data.filter((p) => !teacher.subjectId || p.subjectId === teacher.subjectId).sort((a, b) => a.priceCents - b.priceCents);
+  const forSale = packages.data
+    .filter((p) => (!teacher.subjectId || p.subjectId === teacher.subjectId) && !saleEnded(p.sale, timeZone))
+    .sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || a.priceCents - b.priceCents);
   const free = credit.sessionsAvailable - credit.upcomingLessons;
 
   if (checkoutId) return <ReturnFromPayment schoolId={schoolId} checkoutId={checkoutId} onDone={onContinue} />;
@@ -237,6 +242,11 @@ export function PackageStep({
                   <span className="meta">
                     {p.sessions > 1 ? `${formatMoney(Math.round(p.priceCents / p.sessions))} a lesson` : '1 lesson'}
                     {p.validityDays ? `, use within ${p.validityDays} days` : ''}
+                    {percentOff(p.priceCents, p.sale) !== null && (
+                      <>
+                        , usually <s className="pkg-was">{formatMoney(p.sale!.usualPriceCents!)}</s>
+                      </>
+                    )}
                   </span>
                 </div>
                 <button className="btn btn-sm" onClick={() => buy(p.id)} disabled={buying !== null || checking}>

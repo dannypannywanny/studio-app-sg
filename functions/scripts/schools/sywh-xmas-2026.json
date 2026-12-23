@@ -1,0 +1,27 @@
+{
+  "schoolId": "sywh",
+  "packageId": "xmas-sale-2026",
+  "package": {
+    "name": "Xmas Sale: 1 month of voice lessons",
+    "subjectId": "voice",
+    "kind": "paid",
+    "sessions": 4,
+    "priceCents": 15000,
+    "validityDays": 31,
+    "oncePerStudent": false,
+    "sellsOnline": true,
+    "featured": true,
+    "active": true,
+    "sale": {
+      "usualPriceCents": 30000,
+      "until": "2026-12-25",
+      "extendDays": 31,
+      "terms": [
+        "Buy as many packages as you like",
+        "Share it with friends and family: book their lessons from your account",
+        "Expires 1 month after purchase, strictly no extensions",
+        "Already have a package with us? It gets 1 extra month"
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // Package sales: invoice + lot + grant, then settle the oldest owed lessons onto the new lot.
 // Credit writes go through CreditTx (creditTx.ts); attendance lives in attendance.ts.
-import { applyTax, resolveTax, wallClockToUtc } from '@lessonkaki/shared';
+import { applyTax, resolveTax, wallClockToUtc, type PackageSale } from '@lessonkaki/shared';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { NO_EXPIRY } from '@lessonkaki/shared';
@@ -117,6 +117,12 @@ export async function sellPackage(
     if (codeRef && !input.paidOnline) discount = assertCodeUsable(codeSnap!.data(), input.packageId, timeZone, at);
     const ct = new CreditTx(tx, school, actor, at);
     const owed = await readOwed(ct, input.schoolId, input.studentId);
+    // An offer can extend the packages the student already has (see PackageSale.extendDays).
+    const extendDays = (pkg.sale as PackageSale | null | undefined)?.extendDays ?? 0;
+    const heldLots =
+      extendDays > 0
+        ? (await tx.get(school.collection('enrolments').where('studentId', '==', input.studentId).where('status', '==', 'active'))).docs
+        : [];
 
     // ---- writes ----
     const nowTs = Timestamp.fromDate(at);
@@ -193,6 +199,19 @@ export async function sellPackage(
       sessions,
       { type: 'grant', invoiceId: invoiceRef.id, idempotencyKey: `sellPackage:${input.idempotencyKey}:grant` },
     );
+    const extended: string[] = [];
+    for (const l of heldLots) {
+      const until = (l.get('validUntil') as Timestamp).toMillis();
+      // Never the offer's own packages, never twice for the same offer, nothing already expired or without an expiry.
+      if (l.get('packageId') === input.packageId || ((l.get('extendedBy') as string[] | undefined) ?? []).includes(input.packageId)) continue;
+      if ((l.get('sessionsRemaining') as number) < 1 || until < at.getTime() || until >= NO_EXPIRY.getTime()) continue;
+      tx.update(l.ref, {
+        validUntil: Timestamp.fromMillis(until + extendDays * DAY_MS),
+        extendedBy: FieldValue.arrayUnion(input.packageId),
+        updatedAt: now(),
+      });
+      extended.push(l.id);
+    }
     const settled = ct.settleOwed(lot, owed, `sellPackage:${input.idempotencyKey}`, invoiceRef.id);
     ct.bump(input.studentId, { outstandingCents: priceCents });
     ct.flush();
@@ -212,7 +231,7 @@ export async function sellPackage(
       actorUid: actor.uid,
       createdAt: now(),
     });
-    audit(tx, school, actor, 'sellPackage', `invoices/${invoiceRef.id}`, { invoiceNumber, settled });
+    audit(tx, school, actor, 'sellPackage', `invoices/${invoiceRef.id}`, { invoiceNumber, settled, ...(extended.length ? { extended, extendDays } : {}) });
     return result;
   });
 }

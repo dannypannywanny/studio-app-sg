@@ -6,11 +6,13 @@ export function AuthShell({
   children,
   schoolId: given,
   showNotice = false,
+  before,
   after,
 }: {
   children: ReactNode;
   schoolId?: string | null;
   showNotice?: boolean;
+  before?: ReactNode;
   after?: ReactNode;
 }) {
   const site = useSiteSchoolId();
@@ -26,6 +28,7 @@ export function AuthShell({
           {profile.data.signInNotice}
         </p>
       )}
+      {before}
       <section className="auth-card">{children}</section>
       {after}
       {profile.data?.contactEmail && (

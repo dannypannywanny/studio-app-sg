@@ -410,3 +410,16 @@ button { font: inherit; color: inherit; }
 .ev-about > * + * { margin-top: 14px; }
 .ev-about p { color: var(--ink); line-height: 1.65; }
 .ev-body .buy-card h2 { font-size: 1.35rem; }
+
+/* ---------- Special offers ---------- */
+.auth-offers { width: min(100%, 440px); }
+.offer { display: grid; gap: 8px; background: #8f1420; color: #fff; border-radius: var(--r-card); padding: 20px 22px; text-decoration: none; }
+.offer + .offer { margin-top: 10px; }
+.offer:hover { background: #7d101b; }
+.offer-name { font-weight: 600; }
+.offer-price { font-family: var(--font-display); font-weight: 600; font-size: 2.2rem; letter-spacing: -0.03em; line-height: 1; }
+.offer-price s { margin-left: 10px; font-size: 1.15rem; font-weight: 500; letter-spacing: 0; opacity: 0.8; }
+.offer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.95rem; }
+.offer-foot svg { flex: none; }
+.buy-price s, .pkg-was { color: var(--ink-2); font-weight: 500; }
+.buy-price s { margin-left: 10px; font-size: 1.25rem; letter-spacing: 0; }

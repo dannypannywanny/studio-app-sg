@@ -49,6 +49,8 @@ beforeAll(async () => {
       await setDoc(doc(db, `schools/${s}/invoices/inv2`), { studentId: 'stu2', status: 'sent', totalCents: 100 });
       await setDoc(doc(db, `schools/${s}/ledger/e1`), { studentId: 'stu1', delta: 4 });
       await setDoc(doc(db, `schools/${s}/packages/p1`), { name: '4 Sessions', active: true });
+      await setDoc(doc(db, `schools/${s}/packages/offer`), { name: 'Offer', active: true, sellsOnline: true, featured: true });
+      await setDoc(doc(db, `schools/${s}/packages/offOffer`), { name: 'Old offer', active: false, sellsOnline: true, featured: true });
       await setDoc(doc(db, `schools/${s}/lessons/l1`), { teacherId: 't1', studentIds: ['stu1'], status: 'scheduled' });
       await setDoc(doc(db, `schools/${s}/lessons/l2`), { teacherId: 't2', studentIds: ['stu2'], status: 'scheduled' });
       await setDoc(doc(db, `schools/${s}/lessons/l1/attendees/stu1`), { schoolId: s, studentId: 'stu1', status: 'booked' });
@@ -143,6 +145,19 @@ describe('email alerts outbox', () => {
     await assertFails(getDoc(doc(owner(), `schools/${B}/alerts/a1`)));
     await assertFails(setDoc(doc(owner(), `schools/${A}/alerts/a2`), { type: 'payment.recorded', status: 'pending' }));
     await assertFails(updateDoc(doc(owner(), `schools/${A}/alerts/a1`), { status: 'pending' }));
+  });
+});
+
+describe('special offers', () => {
+  it('featured packages on sale are public; everything else about packages is not', async () => {
+    const anon = env.unauthenticatedContext().firestore();
+    const pkgs = collection(anon, `schools/${A}/packages`);
+    await assertSucceeds(getDocs(query(pkgs, where('featured', '==', true), where('sellsOnline', '==', true), where('active', '==', true))));
+    await assertSucceeds(getDoc(doc(anon, `schools/${A}/packages/offer`)));
+    await assertFails(getDoc(doc(anon, `schools/${A}/packages/offOffer`)));
+    await assertFails(getDoc(doc(anon, `schools/${A}/packages/p1`)));
+    await assertFails(getDocs(pkgs));
+    await assertFails(setDoc(doc(anon, `schools/${A}/packages/x`), { featured: true }));
   });
 });
 

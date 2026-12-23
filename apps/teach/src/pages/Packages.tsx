@@ -22,6 +22,11 @@ function PackageForm({ initial, subjects, onDone }: { initial: Row | null; subje
   const [price, setPrice] = useState(initial ? centsToDecimal(initial.priceCents) : '');
   const [validityDays, setValidity] = useState(initial?.validityDays ? String(initial.validityDays) : '');
   const [sellsOnline, setSellsOnline] = useState(initial?.sellsOnline ?? false);
+  const [offer, setOffer] = useState(initial?.featured ?? false);
+  const [usual, setUsual] = useState(initial?.sale?.usualPriceCents ? centsToDecimal(initial.sale.usualPriceCents) : '');
+  const [until, setUntil] = useState(initial?.sale?.until ?? '');
+  const [extendDays, setExtendDays] = useState(initial?.sale?.extendDays ? String(initial.sale.extendDays) : '');
+  const [terms, setTerms] = useState((initial?.sale?.terms ?? []).join('\n'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,9 +37,17 @@ function PackageForm({ initial, subjects, onDone }: { initial: Row | null; subje
     if (!Number.isInteger(sessions) || sessions < 1 || sessions > 200) return setError('Sessions must be 1 to 200.');
     const days = validityDays.trim() ? Number(validityDays) : null;
     if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return setError('Validity must be 1 to 3650 days, or blank.');
+    const usualPriceCents = offer && usual.trim() ? parseMoney(usual) : null;
+    if (offer && usual.trim() && usualPriceCents === null) return setError('Enter a usual price like 300, or leave it blank.');
+    const extend = offer && extendDays.trim() ? Number(extendDays) : null;
+    if (extend !== null && (!Number.isInteger(extend) || extend < 1 || extend > 365)) return setError('Extend by 1 to 365 days, or leave it blank.');
     setBusy(true);
     setError(null);
     const data = {
+      featured: offer,
+      sale: offer
+        ? { usualPriceCents, until: until || null, extendDays: extend, terms: terms.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 10) }
+        : null,
       name: name.trim(),
       subjectId,
       kind,
@@ -97,6 +110,30 @@ function PackageForm({ initial, subjects, onDone }: { initial: Row | null; subje
         <input type="checkbox" checked={sellsOnline} onChange={(e) => setSellsOnline(e.target.checked)} />
         <span>Sold on the booking page (M5)</span>
       </label>
+      <label className="field checkbox">
+        <input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} />
+        <span>Special offer (shown on the student site's front page)</span>
+      </label>
+      {offer && (
+        <>
+          <label className="field">
+            <span>Usual price (SGD, shown crossed out)</span>
+            <input inputMode="decimal" value={usual} onChange={(e) => setUsual(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Last day on sale (blank = no end)</span>
+            <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Extend the buyer's current packages by (days, blank = no)</span>
+            <input inputMode="numeric" value={extendDays} onChange={(e) => setExtendDays(e.target.value)} />
+          </label>
+          <label className="field span-all">
+            <span>Terms (one per line)</span>
+            <textarea rows={4} value={terms} onChange={(e) => setTerms(e.target.value)} />
+          </label>
+        </>
+      )}
       <div className="form-actions">
         <button className="btn btn-primary" disabled={busy}>
           {busy ? 'Saving…' : initial ? 'Save package' : 'Add package'}
@@ -361,6 +398,7 @@ export function Packages() {
                 <td>
                   {p.name}
                   {p.sellsOnline && <span className="badge">online</span>}
+                  {p.featured && <span className="badge">offer</span>}
                 </td>
                 <td>{subjectName.get(p.subjectId ?? '') ?? '—'}</td>
                 <td>{KIND_LABEL[p.kind ?? 'paid']}</td>

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { formatMoney } from '@lessonkaki/shared';
 import { HistoryRow, NextLesson, UpcomingRow, type LessonContext } from '../components/LessonCard';
+import { OfferCards } from '../components/Offers';
 import { dayLabel, otherZone, zoneName } from '../format';
 import { EventCards, useUpcomingEvents } from './Events';
 import { firstName, useEnrolments, useInvoices, useMyLessons, useProfile, useSchool, useStudent } from '../hooks';
@@ -69,6 +70,8 @@ export function Home() {
         <h1>{name ? `Hi ${name}` : 'Your lessons'}</h1>
         {abroad && <p className="meta">Times are in {zoneName(tz)}.</p>}
       </header>
+
+      <OfferCards schoolId={schoolId} timeZone={tz} />
 
       {next ? (
         <NextLesson item={next} ctx={ctx} />

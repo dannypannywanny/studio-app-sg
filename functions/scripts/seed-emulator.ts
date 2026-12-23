@@ -177,6 +177,17 @@ async function main() {
     updatedAt: ts,
   });
   await learn.commit();
+  // A special offer, on sale for the next 3 days.
+  await school.collection('packages').doc('offer-4').set({
+    name: 'Xmas Sale: 1 month of voice lessons', subjectId: 'voice', kind: 'paid', sessions: 4, priceCents: 15000, validityDays: 31,
+    oncePerStudent: false, sellsOnline: true, featured: true, active: true, createdAt: ts, updatedAt: ts,
+    sale: {
+      usualPriceCents: 30000,
+      until: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+      extendDays: 31,
+      terms: ['Buy as many packages as you like', 'Share with friends and family'],
+    },
+  });
   await setMemberRole(db, auth, { schoolId: SCHOOL_ID, email: 'ada@lessonkaki.test', role: 'student', studentId: 'student-ada' }, { uid: 'seed', role: 'system' });
 
   console.log(`Seeded school "${SCHOOL_ID}" in ${projectId}.`);

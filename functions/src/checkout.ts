@@ -10,6 +10,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
+import { saleEnded, type PackageSale } from '@lessonkaki/shared';
 import { enqueueAlert } from './alerts';
 import { sellPackage } from './credits';
 import { completeEventCheckout, type EventMail } from './events';
@@ -97,6 +98,7 @@ export async function startCheckout(
   client: HitPayClient | null,
   input: StartCheckoutInput,
   actor: Actor,
+  at: Date = new Date(),
 ): Promise<{ checkoutId: string; url: string }> {
   if (actor.role !== 'student' || !actor.studentId) throw new HttpsError('permission-denied', 'Only students can buy here');
   if (!client) throw new HttpsError('failed-precondition', 'Online payment is not set up for this school yet');
@@ -110,6 +112,10 @@ export async function startCheckout(
   if (!schoolSnap!.exists) notFound('School');
   if (!pkgSnap!.exists || pkgSnap!.get('active') === false || pkgSnap!.get('sellsOnline') !== true) {
     throw new HttpsError('failed-precondition', 'That package is not sold online');
+  }
+  const timeZone = (schoolSnap!.get('timezone') as string | undefined) ?? 'Asia/Singapore';
+  if (saleEnded(pkgSnap!.get('sale') as PackageSale | null | undefined, timeZone, at)) {
+    throw new HttpsError('failed-precondition', 'This offer has ended');
   }
   if (!studentSnap!.exists || studentSnap!.get('status') === 'archived') notFound('Student');
   if (!site!.exists || site!.get('schoolId') !== input.schoolId) throw new HttpsError('failed-precondition', 'Unknown site');

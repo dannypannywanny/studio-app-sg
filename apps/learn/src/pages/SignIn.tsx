@@ -3,6 +3,7 @@ import { sendSignInLinkToEmail, signInWithCustomToken } from 'firebase/auth';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { AuthShell } from '../components/AuthShell';
+import { OfferCards } from '../components/Offers';
 import { AUTH_EMULATOR_URL, PROJECT_ID, auth, call, errorMessage, useEmulators } from '../firebase';
 import { useProfile, useSiteSchoolId } from '../hooks';
 import { useSession } from '../session';
@@ -73,7 +74,10 @@ export function SignIn() {
   const [code, setCode] = useState('');
   const navigate = useNavigate();
 
-  if (ready && user) return <Navigate to={safeNext(new URLSearchParams(window.location.search).get('next')) ?? '/'} replace />;
+  // Where they were heading (e.g. /buy/... from a sale email); the offer card is redundant on the way there.
+  const next = safeNext(new URLSearchParams(window.location.search).get('next'));
+  const buying = next?.startsWith('/buy/') ?? false;
+  if (ready && user) return <Navigate to={next ?? '/'} replace />;
 
   async function signUp(e: FormEvent) {
     e.preventDefault();
@@ -133,7 +137,12 @@ export function SignIn() {
       const { token } = await verifySignInCode({ email, code: code.replace(/\D/g, '') });
       await signInWithCustomToken(auth, token);
       forgetEmail();
-      navigate('/', { replace: true });
+      try {
+        window.localStorage.removeItem(NEXT_KEY);
+      } catch {
+        // nothing stored
+      }
+      navigate(next ?? '/', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -207,6 +216,14 @@ export function SignIn() {
       <AuthShell>
         <h1>Create your account</h1>
         <p className="lede">Then buy a package and book your lessons online.</p>
+        {buying && (
+          <p className="meta">
+            Taken lessons with us before?{' '}
+            <button type="button" className="link-btn" onClick={() => { setMode('signIn'); setError(null); }}>
+              Sign in instead
+            </button>
+          </p>
+        )}
         <form onSubmit={signUp} className="form">
           <div className="field-row">
             <label className="field">
@@ -275,6 +292,7 @@ export function SignIn() {
   return (
     <AuthShell
       showNotice
+      before={!buying && <OfferCards schoolId={site.schoolId} className="auth-offers" />}
       after={
         events.upcoming.length > 0 && (
           <section className="auth-events" aria-labelledby="auth-events-h">

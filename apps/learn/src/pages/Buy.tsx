@@ -3,9 +3,10 @@
 import { ArrowRight, Check } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { formatMoney } from '@lessonkaki/shared';
+import { formatMoney, percentOff, saleEnded, type PackageSale } from '@lessonkaki/shared';
 import { call, errorMessage } from '../firebase';
-import { useDoc } from '../hooks';
+import { saleDay } from '../components/Offers';
+import { useDoc, useSchool } from '../hooks';
 import { useStudentIds } from '../session';
 
 const startCheckout = call<{ schoolId: string; packageId: string; code?: string | null }, { checkoutId: string; url: string }>('startCheckout');
@@ -21,12 +22,14 @@ interface Pkg {
   validityDays: number | null;
   sellsOnline?: boolean;
   active?: boolean;
+  sale?: PackageSale | null;
 }
 
 export function Buy() {
   const { packageId = '' } = useParams();
   const { schoolId } = useStudentIds();
   const pkg = useDoc<Pkg>(/^[A-Za-z0-9_-]+$/.test(packageId) ? `schools/${schoolId}/packages/${packageId}` : null);
+  const { timeZone } = useSchool();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeText, setCodeText] = useState('');
@@ -35,10 +38,11 @@ export function Buy() {
 
   if (pkg.loading) return <div className="skeleton skeleton-hero" aria-busy="true" />;
   const p = pkg.data;
-  if (!p || p.active === false || !p.sellsOnline) {
+  const ended = saleEnded(p?.sale, timeZone);
+  if (!p || p.active === false || !p.sellsOnline || ended) {
     return (
       <article className="empty">
-        <h2>That package isn't sold online</h2>
+        <h2>{ended ? 'This offer has ended' : "That package isn't sold online"}</h2>
         <p>See what you can book or buy on the booking page.</p>
         <Link className="btn" to="/book">
           Go to booking
@@ -81,7 +85,10 @@ export function Buy() {
         <p className="lede">After paying you pick your lesson times straight away.</p>
       </header>
       <article className="buy-card">
-        <p className="buy-price">{formatMoney(p.priceCents)}</p>
+        <p className="buy-price">
+          {formatMoney(p.priceCents)}
+          {percentOff(p.priceCents, p.sale) !== null && <s>{formatMoney(p.sale!.usualPriceCents!)}</s>}
+        </p>
         <ul className="buy-points">
           <li>
             <Check size={18} weight="bold" aria-hidden="true" />
@@ -91,6 +98,18 @@ export function Buy() {
             <li>
               <Check size={18} weight="bold" aria-hidden="true" />
               Use within {p.validityDays} days
+            </li>
+          )}
+          {p.sale?.terms.map((line) => (
+            <li key={line}>
+              <Check size={18} weight="bold" aria-hidden="true" />
+              {line}
+            </li>
+          ))}
+          {p.sale?.until && (
+            <li>
+              <Check size={18} weight="bold" aria-hidden="true" />
+              On sale until the end of {saleDay(p.sale.until)}
             </li>
           )}
           <li>
