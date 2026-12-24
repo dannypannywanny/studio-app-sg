@@ -16,6 +16,8 @@ export interface Profile {
   signInNotice?: string | null;
   /** The school's privacy notice, linked from sign-up. */
   privacyUrl?: string | null;
+  /** The school's Meta (Facebook/Instagram) pixel, when it measures its ads. See track.ts. */
+  metaPixelId?: string | null;
   teachers?: Record<string, { name: string }>;
 }
 

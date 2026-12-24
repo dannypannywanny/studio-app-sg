@@ -15,3 +15,4 @@ export * from './reminders';
 export * from './tax';
 export * from './events';
 export * from './offers';
+export * from './metaPixel';

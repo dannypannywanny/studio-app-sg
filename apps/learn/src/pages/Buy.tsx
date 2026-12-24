@@ -6,8 +6,9 @@ import { Link, useParams } from 'react-router';
 import { formatMoney, percentOff, saleEnded, type PackageSale } from '@lessonkaki/shared';
 import { call, errorMessage } from '../firebase';
 import { saleDay } from '../components/Offers';
-import { useDoc, useSchool } from '../hooks';
+import { useDoc, useProfile, useSchool } from '../hooks';
 import { useStudentIds } from '../session';
+import { track, useTrackPackageView } from '../track';
 
 const startCheckout = call<{ schoolId: string; packageId: string; code?: string | null }, { checkoutId: string; url: string }>('startCheckout');
 const previewDiscountCode = call<
@@ -29,7 +30,9 @@ export function Buy() {
   const { packageId = '' } = useParams();
   const { schoolId } = useStudentIds();
   const pkg = useDoc<Pkg>(/^[A-Za-z0-9_-]+$/.test(packageId) ? `schools/${schoolId}/packages/${packageId}` : null);
-  const { timeZone } = useSchool();
+  const { timeZone, currency } = useSchool();
+  const profile = useProfile(schoolId);
+  useTrackPackageView(profile.data, pkg.data ? packageId : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeText, setCodeText] = useState('');
@@ -68,6 +71,7 @@ export function Buy() {
   async function pay() {
     setBusy(true);
     setError(null);
+    track(profile.data, 'InitiateCheckout', { packageId, valueCents: applied?.totalCents ?? p!.priceCents, currency });
     try {
       const { url } = await startCheckout({ schoolId, packageId, code: applied?.code ?? null });
       window.location.assign(url); // HitPay; it returns to /book?checkout=...

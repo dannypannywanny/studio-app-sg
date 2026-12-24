@@ -7,6 +7,7 @@ import { OfferCards } from '../components/Offers';
 import { AUTH_EMULATOR_URL, PROJECT_ID, auth, call, errorMessage, useEmulators } from '../firebase';
 import { useProfile, useSiteSchoolId } from '../hooks';
 import { useSession } from '../session';
+import { track, useTrackPackageView } from '../track';
 import { EventCards, useUpcomingEvents } from './Events';
 
 export const EMAIL_KEY = 'lk.learn.emailForSignIn';
@@ -77,6 +78,7 @@ export function SignIn() {
   // Where they were heading (e.g. /buy/... from a sale email); the offer card is redundant on the way there.
   const next = safeNext(new URLSearchParams(window.location.search).get('next'));
   const buying = next?.startsWith('/buy/') ?? false;
+  useTrackPackageView(ready && !user ? profile.data : null, next?.match(/^\/buy\/([A-Za-z0-9_-]+)/)?.[1] ?? null);
   if (ready && user) return <Navigate to={next ?? '/'} replace />;
 
   async function signUp(e: FormEvent) {
@@ -92,6 +94,7 @@ export function SignIn() {
         setExists(true);
         return;
       }
+      track(profile.data, 'CompleteRegistration');
       // The emulator can't send email: ask Firebase for a link the dev button can open.
       if (useEmulators) await sendSignInLinkToEmail(auth, clean, { url: `${window.location.origin}/finish-signin`, handleCodeInApp: true });
       remember(clean);

@@ -8,6 +8,7 @@ import { formatMoney, percentOff, saleEnded, type PackageSale } from '@lessonkak
 import { call, db, errorMessage } from '../firebase';
 import { dayLabel } from '../format';
 import { useDoc, useEnrolments, useQuery, useSchool } from '../hooks';
+import { track, trackPurchase } from '../track';
 import type { AvailabilityResult, Profile } from '../types';
 
 const startCheckout = call<{ schoolId: string; packageId: string; code?: string | null }, { checkoutId: string; url: string }>('startCheckout');
@@ -31,10 +32,13 @@ interface Pkg {
 interface Checkout {
   status: 'pending' | 'paid' | 'mismatch' | 'failed';
   packageName: string;
+  packageId?: string;
+  amountCents?: number;
+  currency?: string;
 }
 
 /** Back from HitPay: wait for the webhook to mark the checkout paid. */
-function ReturnFromPayment({ schoolId, checkoutId, onDone }: { schoolId: string; checkoutId: string; onDone: () => void }) {
+function ReturnFromPayment({ schoolId, checkoutId, profile, onDone }: { schoolId: string; checkoutId: string; profile: Profile | null; onDone: () => void }) {
   const [params, setParams] = useSearchParams();
   const checkout = useDoc<Checkout>(`schools/${schoolId}/checkouts/${checkoutId}`);
   const [slow, setSlow] = useState(false);
@@ -43,6 +47,10 @@ function ReturnFromPayment({ schoolId, checkoutId, onDone }: { schoolId: string;
     const t = setTimeout(() => setSlow(true), 45_000);
     return () => clearTimeout(t);
   }, []);
+  const paid = checkout.data?.status === 'paid' ? checkout.data : null;
+  useEffect(() => {
+    if (paid) trackPurchase(profile, paid);
+  }, [paid, profile]);
   const clear = () => {
     params.delete('checkout');
     params.delete('status');
@@ -108,7 +116,7 @@ export function PackageStep({
   const [params] = useSearchParams();
   const checkoutId = params.get('checkout');
   const lots = useEnrolments();
-  const { timeZone } = useSchool();
+  const { timeZone, currency } = useSchool();
   const packages = useQuery<Pkg>(`pkgs:${schoolId}`, () =>
     query(collection(db, 'schools', schoolId, 'packages'), where('sellsOnline', '==', true), where('active', '==', true)),
   );
@@ -124,11 +132,16 @@ export function PackageStep({
     .sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || a.priceCents - b.priceCents);
   const free = credit.sessionsAvailable - credit.upcomingLessons;
 
-  if (checkoutId) return <ReturnFromPayment schoolId={schoolId} checkoutId={checkoutId} onDone={onContinue} />;
+  if (checkoutId) return <ReturnFromPayment schoolId={schoolId} checkoutId={checkoutId} profile={profile} onDone={onContinue} />;
 
   async function buy(packageId: string) {
     setBuying(packageId);
     setError(null);
+    track(profile, 'InitiateCheckout', {
+      packageId,
+      valueCents: quotes?.[packageId]?.totalCents ?? forSale.find((p) => p.id === packageId)?.priceCents,
+      currency,
+    });
     try {
       const { url } = await startCheckout({ schoolId, packageId, code: quotes?.[packageId]?.code ?? null });
       window.location.assign(url); // HitPay's checkout; it sends them back to /book?checkout=...
