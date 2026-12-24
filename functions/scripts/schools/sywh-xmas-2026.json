@@ -2,7 +2,7 @@
   "schoolId": "sywh",
   "packageId": "xmas-sale-2026",
   "package": {
-    "name": "Xmas Sale: 1 month of voice lessons",
+    "name": "Christmas Weekend Sale: 1 month of voice lessons",
     "subjectId": "voice",
     "kind": "paid",
     "sessions": 4,
@@ -14,7 +14,7 @@
     "active": true,
     "sale": {
       "usualPriceCents": 30000,
-      "until": "2026-12-25",
+      "until": "2026-12-27",
       "extendDays": 31,
       "terms": [
         "Buy as many packages as you like",
