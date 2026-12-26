@@ -4,7 +4,7 @@ import { Layout } from './Layout';
 import { auth } from './firebase';
 import { useProfile, useSiteSchoolId } from './hooks';
 import { Book } from './pages/Book';
-import { Buy } from './pages/Buy';
+import { Buy, PublicBuy } from './pages/Buy';
 import { EventList, EventPage } from './pages/Events';
 import { FinishSignIn } from './pages/FinishSignIn';
 import { Home } from './pages/Home';
@@ -34,9 +34,10 @@ function RequireStudent({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!ready) return <div className="boot" aria-busy="true" />;
   if (!user) {
-    // Coming to buy from the pricing page: likely new, so open sign-up; come back here after the link.
-    const next = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/sign-in?next=${next}${location.pathname.startsWith('/buy/') ? '&signup' : ''}`} replace />;
+    // Coming to buy: likely new, so show the offer, then open sign-up; come back here after the link.
+    const buying = location.pathname.startsWith('/buy/');
+    const next = encodeURIComponent(buying ? location.pathname : location.pathname + location.search);
+    return buying ? <PublicBuy signUpUrl={`/sign-in?next=${next}&signup`} /> : <Navigate to={`/sign-in?next=${next}`} replace />;
   }
   if (!studentId) return <NotAStudent />;
   return children;

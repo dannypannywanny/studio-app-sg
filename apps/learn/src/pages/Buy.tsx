@@ -1,12 +1,13 @@
-// /buy/:packageId, linked from the school's pricing page. Signed-out visitors are sent to sign up
-// (or sign in) first and come back here; then one tap opens HitPay for this package.
+// /buy/:packageId, linked from ads, emails and the school's pricing page. Signed-out visitors see the offer
+// (PublicBuy), sign up when they choose to buy, and come back here; then one tap opens HitPay.
 import { ArrowRight, Check } from '@phosphor-icons/react';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, Navigate, useParams } from 'react-router';
 import { formatMoney, percentOff, saleEnded, type PackageSale } from '@lessonkaki/shared';
 import { call, errorMessage } from '../firebase';
+import { AuthShell } from '../components/AuthShell';
 import { saleDay } from '../components/Offers';
-import { useDoc, useProfile, useSchool } from '../hooks';
+import { useDoc, useProfile, useSchool, useSiteSchoolId } from '../hooks';
 import { useStudentIds } from '../session';
 import { track, useTrackPackageView } from '../track';
 
@@ -24,6 +25,102 @@ interface Pkg {
   sellsOnline?: boolean;
   active?: boolean;
   sale?: PackageSale | null;
+}
+
+/** Price, what's included, the small print. `action` sits right under the price, in view on a phone. */
+function PackageDetails({ p, action }: { p: Pkg; action?: ReactNode }) {
+  const perLesson = p.sessions > 1 ? Math.round(p.priceCents / p.sessions) : null;
+  return (
+    <>
+      <p className="buy-price">
+        {formatMoney(p.priceCents)}
+        {percentOff(p.priceCents, p.sale) !== null && <s>{formatMoney(p.sale!.usualPriceCents!)}</s>}
+      </p>
+      {action}
+      <ul className="buy-points">
+        <li>
+          <Check size={18} weight="bold" aria-hidden="true" />
+          {p.sessions} {p.sessions === 1 ? 'lesson' : 'lessons'}, 45 minutes each{perLesson ? ` (${formatMoney(perLesson)} a lesson)` : ''}
+        </li>
+        {p.validityDays && (
+          <li>
+            <Check size={18} weight="bold" aria-hidden="true" />
+            Use within {p.validityDays} days
+          </li>
+        )}
+        {p.sale?.terms.map((line) => (
+          <li key={line}>
+            <Check size={18} weight="bold" aria-hidden="true" />
+            {line}
+          </li>
+        ))}
+        {p.sale?.until && (
+          <li>
+            <Check size={18} weight="bold" aria-hidden="true" />
+            On sale until the end of {saleDay(p.sale.until)}
+          </li>
+        )}
+        <li>
+          <Check size={18} weight="bold" aria-hidden="true" />
+          Pay online with HitPay: card, PayNow, GrabPay, ShopeePay and more
+        </li>
+      </ul>
+    </>
+  );
+}
+
+/**
+ * The same package for someone signed out, e.g. from an ad: the offer first, the account after they
+ * choose to buy. Only packages on offer are public; any other goes to sign-up as before.
+ */
+export function PublicBuy({ signUpUrl }: { signUpUrl: string }) {
+  const { packageId = '' } = useParams();
+  const site = useSiteSchoolId();
+  const profile = useProfile(site.schoolId);
+  const pkg = useDoc<Pkg>(site.schoolId && /^[A-Za-z0-9_-]+$/.test(packageId) ? `schools/${site.schoolId}/packages/${packageId}` : null);
+  const p = pkg.data;
+  useTrackPackageView(profile.data, p ? packageId : null);
+  if (site.loading || pkg.loading) return <div className="boot" aria-busy="true" />;
+  if (!p) return <Navigate to={signUpUrl} replace />;
+  if (saleEnded(p.sale, 'Asia/Singapore')) {
+    return (
+      <AuthShell>
+        <h1>This offer has ended</h1>
+        <p className="lede">Sign in or create an account to see the other packages.</p>
+        <Link className="btn btn-block" to="/sign-in">
+          Continue
+        </Link>
+      </AuthShell>
+    );
+  }
+  const off = percentOff(p.priceCents, p.sale);
+  const buy = (
+    <Link className="btn btn-block" to={signUpUrl}>
+      Buy now
+      <ArrowRight size={18} weight="bold" aria-hidden="true" />
+    </Link>
+  );
+  return (
+    <AuthShell>
+      {off !== null && (
+        <p className="buy-flag">
+          {off}% off{p.sale?.until ? `, ends ${saleDay(p.sale.until)}` : ''}
+        </p>
+      )}
+      <h1>{p.name}</h1>
+      <PackageDetails p={p} action={buy} />
+      {buy}
+      <p className="meta">Next: your name and email, then payment. You pick your lesson times after that.</p>
+      {profile.data?.whatsapp && (
+        <p className="auth-switch">
+          Questions first?{' '}
+          <a href={profile.data.whatsapp} target="_blank" rel="noreferrer">
+            WhatsApp the studio
+          </a>
+        </p>
+      )}
+    </AuthShell>
+  );
 }
 
 export function Buy() {
@@ -81,7 +178,6 @@ export function Buy() {
     }
   }
 
-  const perLesson = p.sessions > 1 ? Math.round(p.priceCents / p.sessions) : null;
   return (
     <div className="stack-lg">
       <header className="page-head">
@@ -89,38 +185,7 @@ export function Buy() {
         <p className="lede">After paying you pick your lesson times straight away.</p>
       </header>
       <article className="buy-card">
-        <p className="buy-price">
-          {formatMoney(p.priceCents)}
-          {percentOff(p.priceCents, p.sale) !== null && <s>{formatMoney(p.sale!.usualPriceCents!)}</s>}
-        </p>
-        <ul className="buy-points">
-          <li>
-            <Check size={18} weight="bold" aria-hidden="true" />
-            {p.sessions} {p.sessions === 1 ? 'lesson' : 'lessons'}, 45 minutes each{perLesson ? ` (${formatMoney(perLesson)} a lesson)` : ''}
-          </li>
-          {p.validityDays && (
-            <li>
-              <Check size={18} weight="bold" aria-hidden="true" />
-              Use within {p.validityDays} days
-            </li>
-          )}
-          {p.sale?.terms.map((line) => (
-            <li key={line}>
-              <Check size={18} weight="bold" aria-hidden="true" />
-              {line}
-            </li>
-          ))}
-          {p.sale?.until && (
-            <li>
-              <Check size={18} weight="bold" aria-hidden="true" />
-              On sale until the end of {saleDay(p.sale.until)}
-            </li>
-          )}
-          <li>
-            <Check size={18} weight="bold" aria-hidden="true" />
-            Pay online with HitPay: card, PayNow, GrabPay, ShopeePay and more
-          </li>
-        </ul>
+        <PackageDetails p={p} />
         <form
           className="stack"
           onSubmit={(e) => {

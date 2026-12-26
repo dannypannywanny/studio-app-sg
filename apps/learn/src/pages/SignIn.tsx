@@ -218,7 +218,7 @@ export function SignIn() {
     return (
       <AuthShell>
         <h1>Create your account</h1>
-        <p className="lede">Then buy a package and book your lessons online.</p>
+        <p className="lede">{buying ? 'Step 1 of 2. We email you a code, then you pay and pick your lesson times.' : 'Then buy a package and book your lessons online.'}</p>
         {buying && (
           <p className="meta">
             Taken lessons with us before?{' '}

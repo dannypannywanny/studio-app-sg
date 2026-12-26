@@ -423,3 +423,6 @@ button { font: inherit; color: inherit; }
 .offer-foot svg { flex: none; }
 .buy-price s, .pkg-was { color: var(--ink-2); font-weight: 500; }
 .buy-price s { margin-left: 10px; font-size: 1.25rem; letter-spacing: 0; }
+.buy-flag { display: inline-block; background: #8f1420; color: #fff; font-weight: 600; font-size: 0.95rem; border-radius: 999px; padding: 6px 14px; }
+.auth-card .buy-price { margin-top: 18px; }
+.auth-card .buy-points { margin: 22px 0; }
