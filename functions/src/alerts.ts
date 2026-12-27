@@ -77,7 +77,7 @@ export type AlertEvent =
   | ({ type: 'payment.recorded'; paymentId: string } & PaymentFields)
   | ({ type: 'payment.succeeded'; paymentId: string; provider: string } & PaymentFields)
   | {
-      type: 'payment.failed' | 'payment.abandoned';
+      type: 'payment.failed' | 'payment.abandoned' | 'payment.unmatched';
       provider: string;
       invoiceId: string | null;
       invoiceNumber: string | null;
@@ -407,7 +407,8 @@ export async function renderAlert(
       break;
     }
     case 'payment.failed':
-    case 'payment.abandoned': {
+    case 'payment.abandoned':
+    case 'payment.unmatched': {
       const sid = typeof data.studentId === 'string' ? data.studentId : null;
       let who = sid ? nameOf(sid) : null;
       let contact: unknown[] = [];
@@ -425,11 +426,14 @@ export async function renderAlert(
       }
       who ??= 'A guest';
       const amount = money(data.amountCents, data.currency);
-      subject = `${type === 'payment.failed' ? 'Payment failed' : 'Payment not completed'}: ${amount} from ${who}`;
+      const label = type === 'payment.failed' ? 'Payment failed' : type === 'payment.unmatched' ? 'Payment needs checking' : 'Payment not completed';
+      subject = `${label}: ${amount} from ${who}`;
       lines.push(
         type === 'payment.failed'
           ? `An online payment of ${amount} from ${who} did not go through.`
-          : `${who} started paying ${amount} online but did not finish.`,
+          : type === 'payment.unmatched'
+            ? `${who} paid ${amount} online, but the invoice was already settled or cancelled, so the payment is not recorded. Refund it in your payment provider's dashboard, or put it towards another invoice.`
+            : `${who} started paying ${amount} online but did not finish.`,
       );
       if (data.item) lines.push(`For: ${data.item as string}`);
       const reach = contact.filter((v): v is string => typeof v === 'string' && v.length > 0);

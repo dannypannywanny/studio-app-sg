@@ -18,6 +18,8 @@ export interface Profile {
   privacyUrl?: string | null;
   /** The school's Meta (Facebook/Instagram) pixel, when it measures its ads. See track.ts. */
   metaPixelId?: string | null;
+  /** Unpaid invoices can be paid online (HitPay) from the invoice page. */
+  payInvoicesOnline?: boolean;
   teachers?: Record<string, { name: string }>;
 }
 

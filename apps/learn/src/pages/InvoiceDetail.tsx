@@ -1,16 +1,95 @@
-import { ArrowLeft, DownloadSimple } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, CheckCircle, DownloadSimple } from '@phosphor-icons/react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { formatMoney } from '@lessonkaki/shared';
 import { call, errorMessage } from '../firebase';
 import { dayLabel } from '../format';
-import { useDoc, useSchool, type WithId } from '../hooks';
+import { useDoc, useProfile, useSchool, type WithId } from '../hooks';
 import { useStudentIds } from '../session';
 import type { Invoice } from '../types';
 import { invoiceStatus } from './Payments';
 
 const getInvoicePdfUrl = call<{ schoolId: string; invoiceId: string }, { url: string; expiresAt: string }>('getInvoicePdfUrl');
+
+const startInvoiceCheckout = call<{ schoolId: string; invoiceId: string }, { checkoutId: string; url: string }>('startInvoiceCheckout');
+
+/** Opens HitPay for what's still owed; it returns here with ?checkout=... */
+function PayOnline({ schoolId, invoice }: { schoolId: string; invoice: WithId<Invoice> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function pay() {
+    setBusy(true);
+    setError(null);
+    try {
+      const { url } = await startInvoiceCheckout({ schoolId, invoiceId: invoice.id });
+      window.location.assign(url);
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-label="Pay online">
+      <button className="btn btn-block" onClick={pay} disabled={busy}>
+        {busy ? 'Opening payment' : `Pay ${formatMoney(invoice.pendingCents, invoice.currency)} online`}
+        {!busy && <ArrowRight size={18} weight="bold" aria-hidden="true" />}
+      </button>
+      <p className="meta pay-note">Card and other methods, through HitPay. Your invoice updates by itself.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+/** Back from HitPay: wait for the webhook to record the payment. */
+function PaymentReturn({ schoolId, checkoutId, onClear }: { schoolId: string; checkoutId: string; onClear: () => void }) {
+  const [params] = useSearchParams();
+  const checkout = useDoc<{ status: string; amountCents: number; currency: string }>(`schools/${schoolId}/checkouts/${checkoutId}`);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 45_000);
+    return () => clearTimeout(t);
+  }, []);
+  const c = checkout.data;
+  const returned = params.get('status');
+  if (c?.status === 'paid') {
+    return (
+      <article className="paid-note" role="status">
+        <CheckCircle size={36} weight="fill" aria-hidden="true" className="done-mark" />
+        <h2>Payment received</h2>
+        <p>Thank you. We've recorded {formatMoney(c.amountCents, c.currency)} on this invoice.</p>
+      </article>
+    );
+  }
+  if (c?.status === 'unmatched' || c?.status === 'mismatch') {
+    return (
+      <div className="notice notice-warn" role="alert">
+        <p>We received your payment but couldn't add it to this invoice. The studio will sort it out with you, so please don't pay again.</p>
+      </div>
+    );
+  }
+  if (c?.status === 'failed' || (returned && returned !== 'completed')) {
+    return (
+      <div className="notice notice-warn" role="alert">
+        <p>The payment wasn't completed.</p>
+        <button className="btn btn-sm btn-quiet" onClick={onClear}>
+          Back to payment options
+        </button>
+      </div>
+    );
+  }
+  return (
+    <article className="paid-note" aria-busy="true">
+      <h2>Confirming your payment</h2>
+      <p>
+        {slow
+          ? 'This is taking longer than usual. Your invoice updates as soon as HitPay confirms; you can leave this page and come back.'
+          : 'This usually takes a few seconds.'}
+      </p>
+      <div className="skeleton-line" />
+    </article>
+  );
+}
 
 /** PayNow QR for what's outstanding, from the payload the PDF function saved on the invoice. */
 function PayNow({ invoice }: { invoice: WithId<Invoice> }) {
@@ -53,6 +132,9 @@ export function InvoiceDetail() {
   const { invoiceId = '' } = useParams();
   const { schoolId } = useStudentIds();
   const school = useSchool();
+  const profile = useProfile(schoolId);
+  const [params, setParams] = useSearchParams();
+  const checkoutId = /^[A-Za-z0-9]+$/.exec(params.get('checkout') ?? '')?.[0] ?? null;
   const invoice = useDoc<Invoice>(`schools/${schoolId}/invoices/${invoiceId}`);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -113,7 +195,16 @@ export function InvoiceDetail() {
         <h1>Invoice {inv.number}</h1>
       </header>
 
-      {owing && <PayNow invoice={inv} />}
+      {checkoutId ? (
+        <PaymentReturn schoolId={schoolId} checkoutId={checkoutId} onClear={() => setParams({}, { replace: true })} />
+      ) : (
+        owing && (
+          <>
+            {profile.data?.payInvoicesOnline && <PayOnline schoolId={schoolId} invoice={inv} />}
+            <PayNow invoice={inv} />
+          </>
+        )
+      )}
 
       <section className="section">
         <ul className="lines">

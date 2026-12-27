@@ -21,7 +21,8 @@ export const ALERT_TYPES = {
   'payment.recorded': 'payments',
   'payment.succeeded': 'payments', // later: HitPay webhook (M4)
   'payment.failed': 'paymentProblems', // later: HitPay webhook (M4)
-  'payment.abandoned': 'paymentProblems', // later: unpaid booking hold expired (M5)
+  'payment.abandoned': 'paymentProblems',
+  'payment.unmatched': 'paymentProblems', // later: unpaid booking hold expired (M5)
   'lead.added': 'leads',
 } as const satisfies Record<string, AlertCategory>;
 export type AlertType = keyof typeof ALERT_TYPES;

@@ -324,6 +324,7 @@ button { font: inherit; color: inherit; }
 .inv-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 .paynow { display: grid; gap: 20px; background: var(--surface); border-radius: var(--r-card); padding: 22px; }
+.pay-note { margin-top: 10px; }
 .paynow-qr { width: min(100%, 240px); justify-self: center; background: #fff; border-radius: 14px; padding: 10px; }
 .paynow-qr svg { display: block; width: 100%; height: auto; }
 .paynow-text > * + * { margin-top: 10px; }

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { wallClockToUtc } from '@lessonkaki/shared';
 import { bookLesson, getAvailability } from '../src/booking';
 import { Timestamp } from 'firebase-admin/firestore';
-import { flagAbandonedCheckouts, handleHitPayWebhook, startCheckout, validSignature, type HitPayClient, type PaymentRequest } from '../src/checkout';
+import { recordPayment } from '../src/money';
+import { flagAbandonedCheckouts, handleHitPayWebhook, startCheckout, startInvoiceCheckout, validSignature, type HitPayClient, type PaymentRequest } from '../src/checkout';
 import type { Actor } from '../src/db';
-import { db, sell, summary, withInvariant, type TestSchool } from './helpers';
+import { db, money, owner, sell, summary, withInvariant, type TestSchool } from './helpers';
 
 const school = withInvariant();
 const SALT = 'test-salt';
@@ -114,6 +115,62 @@ describe('hitpayWebhook', () => {
     expect(await handleHitPayWebhook(db, keys, cheap, sign(cheap), NOW)).toBe('ignored');
     expect(await summary(t)).toEqual({ sessionsAvailable: 0, sessionsOwed: 0 });
     expect(validSignature(Buffer.from('x'), sign(Buffer.from('x')), SALT)).toBe(true);
+  });
+});
+
+describe('paying an existing invoice online', () => {
+  async function owed(payInvoicesOnline = true) {
+    const { t, host } = await setup();
+    await db.doc(`schools/${t.schoolId}/public/profile`).set({ name: 'Test School', payInvoicesOnline });
+    const { invoiceId } = await sell(t, t.pkg30, NOW);
+    const pay = (amountCents: number, key: string) =>
+      recordPayment(db, { schoolId: t.schoolId, invoiceId, amountCents, method: 'paynow', idempotencyKey: key }, owner, NOW);
+    const client = new FakeHitPay();
+    const start = (actor = student(t)) => startInvoiceCheckout(db, client, { schoolId: t.schoolId, invoiceId, host }, actor);
+    const keys = { [t.schoolId]: { apiKey: 'k', salt: SALT } };
+    const hook = (b: Buffer) => handleHitPayWebhook(db, keys, b, sign(b), NOW);
+    const invoice = async () => (await db.doc(`schools/${t.schoolId}/invoices/${invoiceId}`).get()).data()!;
+    return { t, host, invoiceId, pay, client, start, hook, invoice };
+  }
+
+  it('charges what is left after a deposit, records it once, and sells nothing again', async () => {
+    const o = await owed();
+    await o.pay(5000, 'deposit');
+    const { checkoutId } = await o.start();
+    expect(o.client.requests[0]).toMatchObject({
+      amount: '250.00',
+      referenceNumber: `${o.t.schoolId}.${checkoutId}`,
+      redirectUrl: `https://${o.host}/payments/${o.invoiceId}?checkout=${checkoutId}`,
+    });
+    const b = completed(o.t, checkoutId, '250.00');
+    expect(await o.hook(b)).toBe('paid');
+    expect(await o.hook(b)).toBe('duplicate');
+    expect(await o.invoice()).toMatchObject({ status: 'paid', paidCents: 30000, pendingCents: 0 });
+    expect(await money(o.t)).toEqual({ outstandingCents: 0, moneyCreditCents: 0 });
+    expect(await summary(o.t)).toEqual({ sessionsAvailable: 4, sessionsOwed: 0 });
+    expect((await db.collection(`schools/${o.t.schoolId}/invoices`).get()).size).toBe(1);
+    await expect(o.start()).rejects.toThrow(/nothing left to pay/);
+  });
+
+  it("refuses someone else's invoice, staff, and schools that have not switched it on", async () => {
+    const o = await owed();
+    await expect(o.start({ uid: 'x', role: 'student', studentId: 'someone-else' })).rejects.toThrow(/not found/i);
+    await expect(o.start({ uid: 'o', role: 'owner' })).rejects.toThrow(/Only students/);
+    const off = await owed(false);
+    await expect(off.start()).rejects.toThrow(/cannot be paid online/);
+    expect(o.client.requests.length + off.client.requests.length).toBe(0);
+  });
+
+  it('tells the owner when the invoice was settled while they were paying', async () => {
+    const o = await owed();
+    const { checkoutId } = await o.start();
+    await o.pay(30000, 'offline');
+    const b = completed(o.t, checkoutId);
+    expect(await o.hook(b)).toBe('unmatched');
+    expect(await o.hook(b)).toBe('duplicate');
+    expect(await o.invoice()).toMatchObject({ status: 'paid', paidCents: 30000 });
+    const alert = await db.doc(`schools/${o.t.schoolId}/alerts/checkout_${checkoutId}_unmatched`).get();
+    expect(alert.data()).toMatchObject({ type: 'payment.unmatched', category: 'paymentProblems', data: { invoiceId: o.invoiceId, amountCents: 30000 } });
   });
 });
 

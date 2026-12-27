@@ -6,6 +6,10 @@
 // salt) sells the package (invoice + lot + grant + settle owed lessons) and records the payment.
 // Every step is idempotent, so HitPay's retries never double-sell.
 //
+// startInvoiceCheckout does the same for what is still owed on an existing invoice (kind 'invoice'), when
+// the school has switched it on (public/profile.payInvoicesOnline); the webhook then only records the
+// payment, since the invoice's package was already sold.
+//
 // Keys live in Secret Manager (the HITPAY_KEYS secret, JSON keyed by schoolId), never in Firestore.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
@@ -158,6 +162,68 @@ export async function startCheckout(
 }
 
 // ---------------------------------------------------------------------------------------------
+// startInvoiceCheckout
+// ---------------------------------------------------------------------------------------------
+
+export async function startInvoiceCheckout(
+  db: Firestore,
+  client: HitPayClient | null,
+  input: { schoolId: string; invoiceId: string; host: string },
+  actor: Actor,
+): Promise<{ checkoutId: string; url: string }> {
+  if (actor.role !== 'student' || !actor.studentId) throw new HttpsError('permission-denied', 'Only students can pay here');
+  if (!client) throw new HttpsError('failed-precondition', 'Online payment is not set up for this school yet');
+  const school = schoolRef(db, input.schoolId);
+  const [schoolSnap, profile, invoice, student, site] = await db.getAll(
+    school,
+    school.collection('public').doc('profile'),
+    school.collection('invoices').doc(input.invoiceId),
+    school.collection('students').doc(actor.studentId),
+    db.collection('publicSchools').doc(input.host),
+  );
+  if (!schoolSnap!.exists) notFound('School');
+  if (profile!.get('payInvoicesOnline') !== true) throw new HttpsError('failed-precondition', 'Invoices cannot be paid online at this school');
+  // The same answer for a missing invoice and someone else's.
+  if (!invoice!.exists || invoice!.get('studentId') !== actor.studentId) notFound('Invoice');
+  if (!student!.exists || student!.get('status') === 'archived') notFound('Student');
+  if (!site!.exists || site!.get('schoolId') !== input.schoolId) throw new HttpsError('failed-precondition', 'Unknown site');
+  const amountCents = invoice!.get('pendingCents') as number;
+  if (!['sent', 'partial'].includes(invoice!.get('status') as string) || !(amountCents > 0)) {
+    throw new HttpsError('failed-precondition', 'There is nothing left to pay on this invoice');
+  }
+
+  const number = invoice!.get('number') as string;
+  const currency = (invoice!.get('currency') as string | undefined) ?? 'SGD';
+  const ref = school.collection('checkouts').doc();
+  await ref.create({
+    kind: 'invoice',
+    studentId: actor.studentId,
+    invoiceId: input.invoiceId,
+    invoiceNumber: number,
+    packageName: `Invoice ${number}`,
+    amountCents,
+    currency,
+    status: 'pending',
+    provider: 'hitpay',
+    createdBy: actor.uid,
+    createdAt: now(),
+    updatedAt: now(),
+  });
+  const s = student!;
+  const req = await client.createPaymentRequest({
+    amount: (amountCents / 100).toFixed(2),
+    currency,
+    email: String(s.get('email') ?? ''),
+    name: [s.get('preferredName') || s.get('firstName'), s.get('lastName')].filter(Boolean).join(' '),
+    purpose: `${schoolSnap!.get('name')}: Invoice ${number}`,
+    referenceNumber: `${input.schoolId}.${ref.id}`,
+    redirectUrl: `https://${input.host}/payments/${input.invoiceId}?checkout=${ref.id}`,
+  });
+  await ref.update({ hitpay: { requestId: req.id, url: req.url }, updatedAt: now() });
+  return { checkoutId: ref.id, url: req.url };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Payment problem alerts
 // ---------------------------------------------------------------------------------------------
 
@@ -167,8 +233,8 @@ function checkoutAlertFields(c: FirebaseFirestore.DocumentSnapshot) {
   const code = c.get('discountCode') as string | null | undefined;
   return {
     provider: (c.get('provider') as string | undefined) ?? 'hitpay',
-    invoiceId: null,
-    invoiceNumber: null,
+    invoiceId: (c.get('invoiceId') as string | undefined) ?? null,
+    invoiceNumber: (c.get('invoiceNumber') as string | undefined) ?? null,
     studentId: (c.get('studentId') as string | null | undefined) ?? null,
     bookingId: null,
     checkoutId: c.id,
@@ -235,7 +301,7 @@ export function validSignature(rawBody: Buffer, signature: string | undefined, s
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-export type WebhookOutcome = 'paid' | 'failed' | 'duplicate' | 'ignored' | 'badSignature' | 'unknown';
+export type WebhookOutcome = 'paid' | 'unmatched' | 'failed' | 'duplicate' | 'ignored' | 'badSignature' | 'unknown';
 
 interface WebhookPayload {
   id?: string;
@@ -290,7 +356,7 @@ export async function handleHitPayWebhook(
 
   const snap = await ref.get();
   if (!snap.exists) return 'unknown';
-  if (snap.get('status') === 'paid') return 'duplicate';
+  if (snap.get('status') === 'paid' || snap.get('status') === 'unmatched') return 'duplicate';
   const amountCents = snap.get('amountCents') as number;
   if (Math.round(Number(payload.amount) * 100) !== amountCents) {
     console.error(`hitpayWebhook: amount ${payload.amount} does not match checkout ${checkoutId} (${amountCents} cents)`);
@@ -303,6 +369,30 @@ export async function handleHitPayWebhook(
   const paymentId = payload.payments?.find((p) => p.status === 'succeeded' || p.status === 'completed')?.id ?? requestId;
   if (snap.get('kind') === 'event') {
     await completeEventCheckout(db, schoolId, checkoutId, { requestId, paymentId }, mail, at);
+    return 'paid';
+  }
+  if (snap.get('kind') === 'invoice') {
+    const invoiceId = snap.get('invoiceId') as string;
+    try {
+      await recordPayment(
+        db,
+        { schoolId, invoiceId, amountCents, method: 'card_hitpay', paidAt: at, reference: paymentId, idempotencyKey: `hitpay-${requestId}` },
+        system,
+        at,
+      );
+    } catch (err) {
+      // Settled or voided while they were paying (or paid twice): the money is with HitPay but has no
+      // invoice to go on. A person must decide, so tell the owner instead of having HitPay retry.
+      if (!(err instanceof HttpsError) || !['failed-precondition', 'not-found'].includes(err.code)) throw err;
+      return db.runTransaction(async (tx) => {
+        const fresh = await tx.get(ref);
+        if (fresh.get('status') === 'paid' || fresh.get('status') === 'unmatched') return 'duplicate' as const;
+        tx.update(ref, { status: 'unmatched', paymentRef: paymentId, paidAt: Timestamp.fromDate(at), updatedAt: now() });
+        enqueueAlert(tx, school, `checkout_${checkoutId}_unmatched`, { type: 'payment.unmatched', ...checkoutAlertFields(fresh), reason: err.message }, system, at);
+        return 'unmatched' as const;
+      });
+    }
+    await ref.update({ status: 'paid', paymentRef: paymentId, paidAt: Timestamp.fromDate(at), updatedAt: now() });
     return 'paid';
   }
   const sale = await sellPackage(

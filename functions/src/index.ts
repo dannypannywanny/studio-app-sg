@@ -504,6 +504,16 @@ export const startCheckout = onCall({ secrets: [HITPAY_KEYS] }, async (req) => {
   return checkout.startCheckout(db(), keys ? checkout.hitpayClient(keys) : null, { ...input, host: new URL(origin).hostname }, actor);
 });
 
+// Paying what is owed on an existing invoice, from the student's invoice page.
+export const startInvoiceCheckout = onCall({ secrets: [HITPAY_KEYS] }, async (req) => {
+  const input = parse(InvoiceRef, req.data);
+  const actor = requireRole(req.auth, input.schoolId, ['student']);
+  const origin = req.rawRequest.headers.origin;
+  if (!origin) throw new HttpsError('invalid-argument', 'Open the invoice page in a browser');
+  const keys = checkout.parseKeyRing(HITPAY_KEYS.value())[input.schoolId];
+  return checkout.startInvoiceCheckout(db(), keys ? checkout.hitpayClient(keys) : null, { ...input, host: new URL(origin).hostname }, actor);
+});
+
 // Discount codes. Staff create and switch them off; a student checks one against a package on the buy page.
 const SaveDiscountCode = z.object({
   schoolId: id,
