@@ -22,6 +22,11 @@ lessons and invoices (PayNow QR, PDF), book one-on-one lessons and cancel on tim
 - **Cancelling:** the existing `cancelAttendance`; online only outside `lateCancelHours` (24 h), else
   the page says to contact the studio. A cancelled slot opens up again for others.
 
+- **Enquiry form (`/enquire`, `submitEnquiry`):** public. A new person becomes a lead on teach's Leads
+  page and the owner gets a "New leads" email; someone already on file keeps their record and the owner
+  is emailed. On only when the public profile has `enquiryForm: true` and a `termsUrl`. The terms tick
+  (link and time) and the emailer opt-in are kept in the student's `consent`.
+
 ## Go-live checklist (each production step needs Daniel's go-ahead)
 
 1. Daniel's (and Allie's, if bookable) weekly hours: enter them in teach Settings after the deploy, or

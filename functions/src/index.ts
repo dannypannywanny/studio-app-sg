@@ -17,6 +17,7 @@ import * as attendance from './attendance';
 import * as booking from './booking';
 import * as checkout from './checkout';
 import * as discountCodes from './discountCodes';
+import * as enquiry from './enquiry';
 import * as events from './events';
 import * as holidays from './holidays';
 import * as confirmations from './confirmations';
@@ -460,7 +461,7 @@ export const onAlertCreated = onDocumentCreated(
   },
 );
 
-/** A new lead, however it was added (Leads page, event ticket): the owner gets a 'New leads' alert. */
+/** A new lead, however it was added (Leads page, event ticket, enquiry form): the owner gets a 'New leads' alert. */
 export const onStudentCreated = onDocumentCreated(
   { document: 'schools/{schoolId}/students/{studentId}', region: 'asia-southeast1', retry: true },
   async (event) => {
@@ -623,6 +624,24 @@ export const signUpStudent = onCall({ secrets: [RESEND_API_KEY] }, async (req) =
   const key = RESEND_API_KEY.value();
   const outcome = await signup.signUpStudent(db(), getAuth(), key ? alerts.resendSender(key) : null, { ...input, host: new URL(origin).hostname }, { defaultFrom: DEFAULT_ALERT_FROM });
   return { existing: outcome === 'existing' };
+});
+
+// The public enquiry form (learn site, /enquire): makes a lead, not a login.
+const Enquiry = z.object({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  email: z.email().max(200),
+  phone: z.string().trim().min(6).max(30),
+  terms: z.literal(true),
+  marketing: z.boolean(),
+});
+
+export const submitEnquiry = onCall(async (req) => {
+  const input = parse(Enquiry, req.data);
+  const origin = req.rawRequest.headers.origin;
+  if (!origin) throw new HttpsError('invalid-argument', 'Open the enquiry page in a browser');
+  await enquiry.submitEnquiry(db(), { ...input, host: new URL(origin).hostname });
+  return { ok: true };
 });
 
 // The 6-digit code from the same email, typed on the page that asked for it. Returns a custom token.

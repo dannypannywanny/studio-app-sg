@@ -158,6 +158,9 @@ async function main() {
     siteUrl: 'https://singyourwayhome.sg',
     contactEmail: 'hello@lessonkaki.test',
     whatsapp: null,
+    privacyUrl: 'https://singyourwayhome.sg/privacy/',
+    termsUrl: 'https://singyourwayhome.sg/terms/',
+    enquiryForm: true,
     teachers: { [TEACHER_ID]: { name: 'Studio Owner' } },
     updatedAt: ts,
   });

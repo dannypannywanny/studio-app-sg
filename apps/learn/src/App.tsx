@@ -5,6 +5,7 @@ import { auth } from './firebase';
 import { useProfile, useSiteSchoolId } from './hooks';
 import { Book } from './pages/Book';
 import { Buy, PublicBuy } from './pages/Buy';
+import { Enquire } from './pages/Enquire';
 import { EventList, EventPage } from './pages/Events';
 import { FinishSignIn } from './pages/FinishSignIn';
 import { Home } from './pages/Home';
@@ -61,6 +62,8 @@ export function App() {
         <Routes>
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/finish-signin" element={<FinishSignIn />} />
+          {/* Public: ask about lessons, no account needed. */}
+          <Route path="/enquire" element={<Enquire />} />
           {/* Public: anyone can buy event tickets, signed in or not. */}
           <Route path="/events" element={<EventList />} />
           <Route path="/events/:eventId" element={<EventPage />} />

@@ -32,7 +32,7 @@ export const ALERT_CATEGORY_LABELS: Record<AlertCategory, { label: string; hint:
   cancellations: { label: 'Cancellations', hint: 'A student cancels or is taken off a lesson, or a lesson is cancelled' },
   payments: { label: 'Payments', hint: 'A payment is recorded or received online' },
   paymentProblems: { label: 'Payment problems', hint: 'An online payment fails or is not completed' },
-  leads: { label: 'New leads', hint: 'Someone new is added as a lead, by staff or from an event ticket' },
+  leads: { label: 'New leads', hint: 'Someone new is added as a lead, by staff, from an event ticket or from the enquiry form' },
 };
 
 /** Stored on `schools/{schoolId}.alerts` (owner-editable). */

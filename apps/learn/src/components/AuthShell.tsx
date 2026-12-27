@@ -8,12 +8,14 @@ export function AuthShell({
   showNotice = false,
   before,
   after,
+  footLabel = 'Trouble signing in?',
 }: {
   children: ReactNode;
   schoolId?: string | null;
   showNotice?: boolean;
   before?: ReactNode;
   after?: ReactNode;
+  footLabel?: string;
 }) {
   const site = useSiteSchoolId();
   const profile = useProfile(given ?? site.schoolId);
@@ -33,7 +35,7 @@ export function AuthShell({
       {after}
       {profile.data?.contactEmail && (
         <p className="auth-foot">
-          Trouble signing in? Email <a href={`mailto:${profile.data.contactEmail}`}>{profile.data.contactEmail}</a>
+          {footLabel} Email <a href={`mailto:${profile.data.contactEmail}`}>{profile.data.contactEmail}</a>
         </p>
       )}
     </main>

@@ -86,6 +86,8 @@ export interface Student {
   createdAt?: Ts;
   /** Set while they're a lead (status 'lead'), and kept after they're won or lost. */
   lead?: Lead;
+  /** What they agreed to online; `marketing` = opted in to the school's emailer. */
+  consent?: { marketing?: boolean };
 }
 
 export interface Lead {

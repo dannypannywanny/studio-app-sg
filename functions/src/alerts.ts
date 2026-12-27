@@ -92,7 +92,8 @@ export type AlertEvent =
       currency: string;
       reason: string | null;
     }
-  | { type: 'lead.added'; studentId: string; source: string | null };
+  /** `returning`: someone already on file sent the enquiry form. */
+  | { type: 'lead.added'; studentId: string; source: string | null; returning?: boolean };
 
 /**
  * Writes the alert in the caller's transaction. `set`, not `create`: the id is unique per change, and if
@@ -450,13 +451,15 @@ export async function renderAlert(
     case 'lead.added': {
       const snap = await schoolRef(db, schoolId).collection('students').doc(data.studentId as string).get();
       const name = nameOf(data.studentId as string);
-      subject = `New lead: ${name}`;
-      lines.push(`${name} was added as a lead.`);
+      subject = data.returning ? `New enquiry: ${name}` : `New lead: ${name}`;
+      lines.push(data.returning ? `${name}, who is already on file, sent the enquiry form.` : `${name} was added as a lead.`);
       const contact = [snap.get('email'), snap.get('phone')].filter((v): v is string => typeof v === 'string' && v.length > 0);
       if (contact.length) lines.push(`Contact: ${contact.join(' · ')}`);
       if (data.source === 'event') lines.push(`From an event ticket${snap.get('referralSource') ? ` (${snap.get('referralSource') as string})` : ''}.`);
+      if (data.source === 'enquiry' && !data.returning) lines.push('From the enquiry form.');
       const notes = snap.get('notes') as string | undefined;
-      if (notes) lines.push(`Notes: ${notes}`);
+      if (data.returning) lines.push('The details they typed are in their notes.');
+      else if (notes) lines.push(`Notes: ${notes}`);
       path = { label: 'Open the lead', path: `students/${data.studentId as string}` };
       break;
     }
@@ -476,7 +479,7 @@ export async function renderAlert(
 }
 
 /**
- * A new lead (status 'lead') was created, by staff on the Leads page or by an event ticket purchase.
+ * A new lead (status 'lead') was created, by staff on the Leads page by an event ticket purchase or the enquiry form.
  * Written by the students trigger, not in the caller's transaction (staff create leads from the client).
  * The id is per student, so a retried trigger never alerts twice. Actor 'system': the owner wants these
  * even with "only what students do" turned on.

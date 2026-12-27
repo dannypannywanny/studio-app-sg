@@ -182,6 +182,7 @@ export function Leads() {
               <th>Contact</th>
               <th>Stage</th>
               <th>Trial</th>
+              <th>Emailer</th>
               <th>{filter === 'lost' ? 'Reason' : filter === 'won' ? 'Won on' : 'Follow up'}</th>
             </tr>
           </thead>
@@ -200,6 +201,7 @@ export function Leads() {
                     <span className={`badge badge-${stage}`}>{LEAD_STAGE_LABEL[stage]}</span>
                   </td>
                   <td>{t ? `${formatDate(t.startAt.toDate(), tz)} · ${t.durationMin} min` : '—'}</td>
+                  <td>{s.consent?.marketing ? 'Opted in' : '—'}</td>
                   <td>
                     {filter === 'lost' ? (
                       (s.lead?.lostReason ?? '—')

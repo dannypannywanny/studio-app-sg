@@ -16,6 +16,10 @@ export interface Profile {
   signInNotice?: string | null;
   /** The school's privacy notice, linked from sign-up. */
   privacyUrl?: string | null;
+  /** The school's terms & conditions, linked from the enquiry form. */
+  termsUrl?: string | null;
+  /** Turns on the public enquiry form at /enquire (also needs termsUrl). */
+  enquiryForm?: boolean;
   /** The school's Meta (Facebook/Instagram) pixel, when it measures its ads. See track.ts. */
   metaPixelId?: string | null;
   /** Unpaid invoices can be paid online (HitPay) from the invoice page. */
